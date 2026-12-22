@@ -1,0 +1,69 @@
+# Test build of this fork for Windows, without Firestorm's private packages
+# (no KDU, FMOD Studio or Havok) and without any secrets. Unsigned.
+name: Pinglestorm Windows build
+on:
+  push:
+    branches: ["claude/project-thread-of714q"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # only the last step uses it, to publish the installer
+
+concurrency:
+  group: pinglestorm-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AUTOBUILD_VSVER: "170"
+  AUTOBUILD_VARIABLES_FILE: ${{ github.workspace }}\build-variables\variables
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the build number is the commit count
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: FirestormViewer/fs-build-variables
+          path: build-variables
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        id: py
+        with:
+          python-version: '3.11'
+      - name: Install build tools
+        run: |
+          python -m pip install -r requirements.txt
+          autobuild --version
+          echo "PYTHON=${{ steps.py.outputs.python-path }}" >> "$GITHUB_ENV"
+      - name: Configure
+        run: |
+          autobuild configure -c ReleaseFS_open -A64 -- --package --chan Pinglestorm \
+            -DOPENSIM:BOOL=OFF -DUSE_OPENAL:BOOL=ON -DLL_TESTS:BOOL=OFF
+      - name: Build
+        run: autobuild build -c ReleaseFS_open -A64 --no-configure
+      - name: Show compile errors
+        if: failure()
+        run: cat build-vc170-64/logs/*.err || true
+      - name: Publish the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          files=(build-vc170-64/newview/Release/*Setup.exe)
+          test "${#files[@]}" -eq 1 && test -s "${files[0]}"
+          mkdir out
+          cp "${files[0]}" out/Pinglestorm-Setup.exe
+          (cd out && sha256sum Pinglestorm-Setup.exe | tee Pinglestorm-Setup.exe.sha256)
+          tag="pinglestorm-test-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Pinglestorm test build ${GITHUB_RUN_NUMBER} (Windows)" \
+            --notes "Unofficial, unsigned test build based on Firestorm Viewer (https://github.com/FirestormViewer/phoenix-firestorm), not made or supported by the Firestorm team. One change: the mouselook camera stays between the eyes when animations move the head or hips (by RheaMercury). Source: commit ${GITHUB_SHA}. License: LGPL-2.1-only."
