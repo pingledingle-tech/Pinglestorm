@@ -616,6 +616,10 @@ void RlvHandler::processRetainedCommands(ERlvBehaviour eBhvrFilter /*=RLV_BHVR_U
             m_Retained.erase(itCurCmd);
         }
     }
+
+    // Force wear and detach commands are only queued, so carry them out now
+    if (RlvForceWear::instanceExists())
+        RlvForceWear::instance().done();
 }
 
 ERlvCmdRet RlvHandler::processClearCommand(const RlvCommand& rlvCmd)
@@ -848,7 +852,7 @@ void RlvHandler::setActiveGroupRole(const LLUUID& idGroup, const std::string& st
 
     // Now that we have the correct group, check if we need to request the role information
     /*const*/ auto* pGroupData = LLGroupMgr::instance().getGroupData(idGroup);
-    if ( ((!pGroupData) && (gAgent.isInGroup(idGroup))) || (!pGroupData->isRoleDataComplete()) )
+    if ( (!pGroupData) ? gAgent.isInGroup(idGroup) : !pGroupData->isRoleDataComplete() )
     {
         if (m_PendingGroupChange.first.notNull())
             LLGroupMgr::instance().removeObserver(m_PendingGroupChange.first, this);

@@ -616,16 +616,6 @@ void FSFloaterContacts::changed(U32 changed_mask)
             break;
         case LLFriendObserver::POWERS:
             {
-                --mNumRightsChanged;
-                if (mNumRightsChanged > 0)
-                {
-                    mAllowRightsChange = false;
-                }
-                else
-                {
-                    mAllowRightsChange = true;
-                }
-
                 for (const auto& id : at.getChangedIDs())
                 {
                     const LLRelationship* info = at.getBuddyInfo(id);
@@ -1058,7 +1048,7 @@ void FSFloaterContacts::applyRightsToFriends()
                 // ONLINE_STATUS necessary for MAP_LOCATION
                 rights |= LLRelationship::GRANT_MAP_LOCATION;
                 rights |= LLRelationship::GRANT_ONLINE_STATUS;
-                item->getColumn(LIST_VISIBLE_ONLINE)->setValue(false);
+                item->getColumn(LIST_VISIBLE_ONLINE)->setValue(true);
             }
             else
             {
@@ -1127,7 +1117,6 @@ void FSFloaterContacts::sendRightsGrant(const rights_map_t& ids)
         msg->addS32(_PREHASH_RelatedRights, rights);
     }
 
-    mNumRightsChanged = ids.size();
     gAgent.sendReliableMessage();
 }
 

@@ -1174,6 +1174,7 @@ void FSPanelFace::draw()
     {
         setMaterialOverridesFromSelection();
         updatePBROverrideDisplay();
+        LLMaterialEditor::updateLive();
     }
 }
 
@@ -3661,8 +3662,8 @@ void FSPanelFace::onCommitHideWater()
     }
     else
     {
-        // reset texture to default plywood
-        LLSelectMgr::getInstance()->selectionSetImage(DEFAULT_OBJECT_TEXTURE);
+        // reset texture to default plywood and reset the repeats as LL does
+        LLSelectMgr::getInstance()->clearWaterExclusion();
     }
 }
 
@@ -4100,7 +4101,7 @@ void FSPanelFace::onCloseTexturePicker()
 
 void FSPanelFace::onCancelTexture()
 {
-    LL_WARNS() << "onCancelTexture" << LL_ENDL;
+    LL_DEBUGS("Materials") << "onCancelTexture" << LL_ENDL;
     LLSelectMgr::getInstance()->selectionRevertTextures();
 }
 
@@ -5105,7 +5106,7 @@ void FSPanelFace::onCopyTexture()
                         LLUUID id = mat_data["NormMap"].asUUID();
                         if (id.notNull() && !get_can_copy_texture(id))
                         {
-                            mat_data["NormMap"] = LLUUID(gSavedSettings.getString("DefaultObjectTexture"));
+                            mat_data["NormMap"] = LLUUID(gSavedSettings.getString("FSDefaultObjectTexture"));
                             mat_data["NormMapNoCopy"] = true;
                         }
                     }
@@ -5114,7 +5115,7 @@ void FSPanelFace::onCopyTexture()
                         LLUUID id = mat_data["SpecMap"].asUUID();
                         if (id.notNull() && !get_can_copy_texture(id))
                         {
-                            mat_data["SpecMap"] = LLUUID(gSavedSettings.getString("DefaultObjectTexture"));
+                            mat_data["SpecMap"] = LLUUID(gSavedSettings.getString("FSDefaultObjectTexture"));
                             mat_data["SpecMapNoCopy"] = true;
                         }
                     }
@@ -5851,7 +5852,7 @@ void FSPanelFace::onTextureSelectionChanged(LLTextureCtrl* texture_ctrl)
         return;
     }
 
-    LL_WARNS("Materials") << "item inventory id " << itemp->getUUID() << " - item asset " << itemp->getAssetUUID() << LL_ENDL;
+    LL_DEBUGS("Materials") << "item inventory id " << itemp->getUUID() << " - item asset " << itemp->getAssetUUID() << LL_ENDL;
 
     LLUUID obj_owner_id;
     std::string obj_owner_name;
@@ -5895,8 +5896,9 @@ void FSPanelFace::onPbrSelectionChanged(LLInventoryItem* itemp)
     bool can_modify = itemp->getPermissions().allowOperationBy(PERM_MODIFY, gAgentID); // do we have perm to transfer this material?
     bool is_object_owner = gAgentID == obj_owner_id; // does object for which we are going to apply material belong to the agent?
     bool not_for_sale = !sale_info.isForSale(); // is object for which we are going to apply material not for sale?
+    bool from_library = ALEXANDRIA_LINDEN_ID == itemp->getPermissions().getOwner(); // library materials are always free to apply
 
-    if (can_copy && can_transfer && can_modify)
+    if ((can_copy && can_transfer && can_modify) || from_library)
     {
         mMaterialCtrlPBR->setCanApply(true, true);
         return;
@@ -6323,7 +6325,6 @@ void FSPanelFace::alignMaterialsProperties()
 
 void FSPanelFace::onCommitFlip(const LLSD& user_data)
 {
-    LL_WARNS() << "onCommitFlip" << LL_ENDL;
     std::string control_name = user_data.asString();
     if (control_name.empty())
     {
@@ -6331,7 +6332,7 @@ void FSPanelFace::onCommitFlip(const LLSD& user_data)
         return;
     }
 
-    LL_WARNS() << "control name: " << control_name << LL_ENDL;
+    LL_DEBUGS("Materials") << "Flipping " << control_name << LL_ENDL;
 
     LLSpinCtrl* spinner = findChild<LLSpinCtrl>(control_name);
     if (spinner)
@@ -6394,11 +6395,12 @@ void FSPanelFace::onClickBtnSelectSameTexture(const LLUICtrl* ctrl, const LLSD& 
     LLSelectMgr::getInstance()->deselectAll();
 
     // select all faces of all linksets that were found before
-    LLObjectSelectionHandle handle;
     for(auto objectp : objects)
     {
-        handle = LLSelectMgr::getInstance()->selectObjectAndFamily(objectp, true, false);
+        LLSelectMgr::getInstance()->selectObjectAndFamily(objectp, true, false);
     }
+
+    LLObjectSelectionHandle handle = LLSelectMgr::getInstance()->getSelection();
 
     // get the texture channel we are interested in - using the first letter is sufficient
     // and makes things faster in the if () blocks
